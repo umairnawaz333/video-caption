@@ -38,7 +38,12 @@ export function validateStyle(input: unknown): CaptionStyle {
   return s;
 }
 
-/** Display-order language list for export: 1-2 codes, each an existing track. */
+/**
+ * Display-order language list for export: 1-2 codes, each an existing track.
+ * With no list given the export falls back to the leading track, which is the
+ * native language on a non-English video (it leads so it can drive karaoke).
+ * The UI always sends an explicit list.
+ */
 export function validateLanguages(job: Job, input: unknown): string[] {
   if (input === undefined) return [job.tracks[0].language];
   const langs = input as string[];

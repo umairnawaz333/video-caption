@@ -89,7 +89,7 @@ export default function Studio({ job, onReset }: { job: PublicJob; onReset: () =
       <aside className="space-y-8 rounded-2xl border border-slate-800 bg-slate-900/50 p-5">
         <LanguagePanel
           jobId={job.id}
-          trackLangs={tracks.map((t) => t.language)}
+          tracks={tracks}
           shown={shown}
           onShownChange={setShown}
           onJobUpdate={handleJobUpdate}

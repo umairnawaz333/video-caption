@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as path from 'path';
 import { JobsService } from '../jobs/jobs.service';
+import { CaptionTrack } from '../jobs/types';
 import { chunkSegments } from './chunk';
 import { FfmpegService } from './ffmpeg.service';
 import { TranscriptionService } from './transcription.service';
@@ -33,9 +34,10 @@ export class PipelineService {
         this.jobs.update(jobId, { progress: pct }),
       );
 
-      const built = result.tracks.map((t) => ({
+      const built: CaptionTrack[] = result.tracks.map((t) => ({
         language: t.language,
         segments: chunkSegments(t.segments, t.language),
+        source: 'whisper',
       }));
       // The native-language track leads: it is the video's primary language,
       // and tracks[0] anchors the stacked block's style at burn time.

@@ -62,6 +62,7 @@ export class TranslationController {
       if (!current) return; // job was downloaded/cleaned up meanwhile
       current.tracks.push({
         language: lang,
+        source: 'translation',
         segments: source.map((s, i) => ({
           id: randomUUID(),
           start: s.start,

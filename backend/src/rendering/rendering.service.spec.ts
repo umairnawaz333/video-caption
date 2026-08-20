@@ -48,7 +48,9 @@ describe('RenderingService', () => {
     jobs.update(job.id, {
       status: 'ready',
       video: { filename: 'input.mp4', duration: 2, width: 640, height: 360 },
-      tracks: [{ language: 'en', segments: [{ id: '1', start: 0, end: 1, text: 'hi' }] }],
+      tracks: [
+        { language: 'en', source: 'whisper', segments: [{ id: '1', start: 0, end: 1, text: 'hi' }] },
+      ],
     });
     return job;
   }
@@ -82,8 +84,8 @@ describe('RenderingService', () => {
       status: 'ready',
       video: { filename: 'input.mp4', duration: 2, width: 640, height: 360 },
       tracks: [
-        { language: 'ur', segments: [{ id: '1', start: 0, end: 1, text: 'سلام' }] },
-        { language: 'en', segments: [{ id: '2', start: 0, end: 1, text: 'hi' }] },
+        { language: 'ur', source: 'whisper', segments: [{ id: '1', start: 0, end: 1, text: 'سلام' }] },
+        { language: 'en', source: 'whisper', segments: [{ id: '2', start: 0, end: 1, text: 'hi' }] },
       ],
     });
     // only 'ur' has a style; 'en' must inherit it rather than fail the export

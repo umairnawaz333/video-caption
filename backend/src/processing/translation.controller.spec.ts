@@ -29,8 +29,8 @@ describe('TranslationController', () => {
   }
 
   const urFirst = (): CaptionTrack[] => [
-    { language: 'ur', segments: [seg('u1', 'سلام دنیا')] },
-    { language: 'en', segments: [seg('e1', 'hello world')] },
+    { language: 'ur', source: 'whisper', segments: [seg('u1', 'سلام دنیا')] },
+    { language: 'en', source: 'whisper', segments: [seg('e1', 'hello world')] },
   ];
 
   it('translates from the English track even when tracks[0] is native', async () => {
@@ -46,7 +46,9 @@ describe('TranslationController', () => {
   });
 
   it('rejects adding a language when the job has no English track', async () => {
-    const job = nativeFirstJob([{ language: 'ur', segments: [seg('u1', 'سلام دنیا')] }]);
+    const job = nativeFirstJob([
+      { language: 'ur', source: 'whisper', segments: [seg('u1', 'سلام دنیا')] },
+    ]);
     await expect(controller.translate(job.id, { language: 'es' })).rejects.toThrow(/English/i);
     expect(translation.translate).not.toHaveBeenCalled();
     expect(jobs.get(job.id)!.translating).toBeUndefined();

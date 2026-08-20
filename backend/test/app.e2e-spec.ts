@@ -216,7 +216,8 @@ describe('upload → transcribe flow (e2e, stubbed processors)', () => {
     await request(app.getHttpServer())
       .post(`/api/jobs/${id}/export`).send({ style, languages: ['en', 'en'] }).expect(400);
 
-    // the translated track can be removed; the original cannot
+    // translated tracks can be removed; transcribed ones cannot, whatever
+    // position they hold in job.tracks
     await request(app.getHttpServer())
       .delete(`/api/jobs/${id}/tracks/en`).expect(400);
     const afterDelete = await request(app.getHttpServer())

@@ -1,21 +1,22 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { deleteTrack, getJob, getLanguages, translateJob } from '@/lib/api';
-import type { LanguageInfo, PublicJob } from '@/lib/types';
+import type { CaptionTrack, LanguageInfo, PublicJob } from '@/lib/types';
 
 /**
  * Add translated caption tracks and choose which 1-2 are displayed.
  * `shown` is the display order: first = top line, second = bottom line.
  */
 export default function LanguagePanel({
-  jobId, trackLangs, shown, onShownChange, onJobUpdate,
+  jobId, tracks, shown, onShownChange, onJobUpdate,
 }: {
   jobId: string;
-  trackLangs: string[];               // languages that already have tracks
+  tracks: CaptionTrack[];             // tracks that already exist, in job order
   shown: string[];                    // 1-2 codes currently displayed
   onShownChange: (shown: string[]) => void;
   onJobUpdate: (job: PublicJob) => void;
 }) {
+  const trackLangs = tracks.map((t) => t.language);
   const [available, setAvailable] = useState<LanguageInfo[]>([]);
   const [selected, setSelected] = useState('');
   const [translating, setTranslating] = useState<string | null>(null);
@@ -85,7 +86,7 @@ export default function LanguagePanel({
       </h3>
 
       <div className="flex flex-wrap gap-2">
-        {trackLangs.map((code, i) => {
+        {tracks.map(({ language: code, source }) => {
           const active = shown.includes(code);
           const order = shown.indexOf(code);
           return (
@@ -104,7 +105,7 @@ export default function LanguagePanel({
                 )}
                 {nameOf(code)}
               </button>
-              {i > 0 && (
+              {source === 'translation' && (
                 <button
                   onClick={() => void handleRemove(code)}
                   title="Remove this language"
