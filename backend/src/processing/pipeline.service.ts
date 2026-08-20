@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as path from 'path';
 import { JobsService } from '../jobs/jobs.service';
 import { CaptionTrack } from '../jobs/types';
+import { RENDERABLE_LANGS } from '../rendering/langfonts';
 import { chunkSegments } from './chunk';
 import { FfmpegService } from './ffmpeg.service';
 import { TranscriptionService } from './transcription.service';
@@ -39,12 +40,24 @@ export class PipelineService {
         segments: chunkSegments(t.segments, t.language),
         source: 'whisper',
       }));
+      // Drop an auto-created native track we have no font for: burning it
+      // would produce tofu or blank lines, and it would be the default shown
+      // and exported language. Such videos keep the English-only behaviour
+      // they had before native transcription existed.
+      const renderable = built.filter((t) => {
+        if (RENDERABLE_LANGS.has(t.language)) return true;
+        this.logger.warn(
+          `job ${jobId}: dropping '${t.language}' caption track — no font in fonts/ can render that script`,
+        );
+        return false;
+      });
+
       // The native-language track leads: it is the video's primary language,
       // and tracks[0] anchors the stacked block's style at burn time.
       // English-only videos are unaffected (single track).
       const ordered = [
-        ...built.filter((t) => t.language !== 'en'),
-        ...built.filter((t) => t.language === 'en'),
+        ...renderable.filter((t) => t.language !== 'en'),
+        ...renderable.filter((t) => t.language === 'en'),
       ];
 
       this.jobs.update(jobId, {
