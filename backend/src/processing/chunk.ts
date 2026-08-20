@@ -29,23 +29,29 @@ function splitByDuration(seg: RawSegment): Segment[] {
   const parts = Math.ceil(dur / MAX_DURATION_S);
   const toks = seg.text.split(/\s+/).filter(Boolean);
   if (toks.length === 0) {
+    // No tokens to distribute (e.g. whitespace-only text). An ASS event with
+    // empty text renders nothing, so a long empty event is not a visible
+    // frozen caption -- the defect this cap targets requires visible text.
     return [{ id: randomUUID(), start: seg.start, end: seg.end, text: seg.text }];
   }
   const per = Math.ceil(toks.length / parts);
-  const out: Segment[] = [];
+  const slices: string[] = [];
   for (let p = 0; p < parts; p++) {
     const slice = toks.slice(p * per, (p + 1) * per);
     if (slice.length === 0) continue;
-    out.push({
-      id: randomUUID(),
-      start: seg.start + (dur * p) / parts,
-      end: seg.start + (dur * (p + 1)) / parts,
-      text: slice.join(' '),
-    });
+    slices.push(slice.join(' '));
   }
-  // trailing slice must land exactly on the original end
-  out[out.length - 1].end = seg.end;
-  return out;
+  // Distribute the segment's duration evenly across the slices actually
+  // produced (may be fewer than `parts` when tokens run out early), so slice
+  // k of n spans exactly [start + dur*k/n, start + dur*(k+1)/n). The last
+  // slice lands on seg.end by construction -- no trailing fixup needed.
+  const n = slices.length;
+  return slices.map((text, k) => ({
+    id: randomUUID(),
+    start: seg.start + (dur * k) / n,
+    end: seg.start + (dur * (k + 1)) / n,
+    text,
+  }));
 }
 
 /**

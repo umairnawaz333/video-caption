@@ -124,6 +124,39 @@ describe('duration cap', () => {
       expect(c.end - c.start).toBeLessThanOrEqual(3.5 + 1e-9);
     }
   });
+
+  it('distributes duration evenly across actual slices when tokens are fewer than time slots (regression)', () => {
+    // 3 tokens over 12.9s needs 4 time-slots (ceil(12.9/3.5)), but only 3
+    // tokens exist to fill them. The trailing slot is empty and dropped, so
+    // only 3 slices are actually produced. Timing must be spread evenly
+    // across those 3 real slices (4.3s each), not stretch the last pushed
+    // slice out to the full segment end (which used to yield 3.23/3.23/6.45).
+    const raw: RawSegment[] = [{ start: 0, end: 12.9, text: 'a b c' }];
+    const chunks = chunkSegments(raw);
+    const dur = 12.9;
+    const evenShare = dur / chunks.length;
+    expect(chunks[0].start).toBeCloseTo(0);
+    expect(chunks[chunks.length - 1].end).toBeCloseTo(12.9);
+    // even-distribution invariant: no chunk exceeds dur / nslices
+    for (const c of chunks) {
+      expect(c.end - c.start).toBeLessThanOrEqual(evenShare + 1e-9);
+    }
+    // and each slice actually gets the same even share (not skewed)
+    expect(chunks.map((c) => +(c.end - c.start).toFixed(6))).toEqual(
+      chunks.map(() => +evenShare.toFixed(6)),
+    );
+    expect(chunks.map((c) => c.text).join(' ')).toBe('a b c');
+  });
+
+  it('leaves a whitespace-only long segment as a single event (no visible text to freeze)', () => {
+    // An ASS event with empty/whitespace text renders nothing on screen, so
+    // a long whitespace-only event is not a visible frozen caption -- the
+    // defect this cap targets requires visible text. Pinned deliberately.
+    const raw: RawSegment[] = [{ start: 0, end: 12.9, text: '   ' }];
+    const chunks = chunkSegments(raw);
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]).toMatchObject({ start: 0, end: 12.9, text: '   ' });
+  });
 });
 
 describe('per-language width', () => {
