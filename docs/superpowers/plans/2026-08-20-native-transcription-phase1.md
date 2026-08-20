@@ -266,20 +266,36 @@ In `backend/src/rendering/ass.ts`, add the import at the top:
 import { visualOrder } from './bidi';
 ```
 
-Replace the driver-selection block (the four lines starting `// Prefer an LTR track with words`) with:
+Find this exact block. **Keep `const multi` and `const hasWords` — they are
+used elsewhere in the function.** Replace only the comment and the three
+`driverIdx` lines:
 
 ```typescript
-  // the driver carries word timings and drives event timing; other tracks
-  // (translations sharing chunk timings) render as static lines.
+  // BEFORE — replace from the comment through the third driverIdx line:
+  // Prefer an LTR track with words — RTL lines cannot be karaoke-split.
+  let driverIdx = tracks.findIndex((t) => !t.rtl && hasWords(t));
+  if (driverIdx === -1) driverIdx = tracks.findIndex(hasWords);
+  if (driverIdx === -1) driverIdx = 0;
+```
+
+```typescript
+  // AFTER:
+  // Any track with word timings can drive: word runs are emitted in visual
+  // order, so an RTL driver is no longer a problem.
   let driverIdx = tracks.findIndex(hasWords);
   if (driverIdx === -1) driverIdx = 0;
 ```
 
-Delete the `canSplitWords` line entirely:
+Then delete this line entirely (it sits a few lines below, after `const dr`):
 
 ```typescript
-  // REMOVE: const canSplitWords = !driver.rtl;
+  // DELETE:
+  // RTL drivers may single-word (one word per event is order-safe) but never word-split
+  const canSplitWords = !driver.rtl;
 ```
+
+Note: with Task 6 putting the native track first, `driverIdx` resolves to the
+native (often RTL) track, so it drives the karaoke. That is intended.
 
 Replace the karaoke branch's guard and body. The guard loses `!canSplitWords` and `hasRtlText(s.text)`:
 
@@ -486,17 +502,17 @@ describe('duration cap', () => {
   });
 
   it('caps duration on the word-timing path too', () => {
+    // 9 one-second words: MAX_WORDS alone would allow a 4s chunk, so this
+    // only passes once the duration cap applies to the word path as well.
+    const words = Array.from({ length: 9 }, (_, i) => ({
+      start: i, end: i + 1, text: `w${i}`,
+    }));
     const raw: RawSegment[] = [
-      {
-        start: 0, end: 9, text: 'a b c',
-        words: [
-          { start: 0, end: 4, text: 'a' },
-          { start: 4, end: 8, text: 'b' },
-          { start: 8, end: 9, text: 'c' },
-        ],
-      },
+      { start: 0, end: 9, text: words.map((w) => w.text).join(' '), words },
     ];
-    for (const c of chunkSegments(raw)) {
+    const chunks = chunkSegments(raw);
+    expect(chunks.length).toBeGreaterThan(2);
+    for (const c of chunks) {
       expect(c.end - c.start).toBeLessThanOrEqual(3.5 + 1e-9);
     }
   });
@@ -921,15 +937,41 @@ In `backend/src/jobs/types.ts`:
   tracks: CaptionTrack[];       // native language first when detected, then 'en'
 ```
 
-- [ ] **Step 6: Run the full backend suite**
+- [ ] **Step 6: Update the e2e fake sidecar**
+
+`backend/test/app.e2e-spec.ts` overrides `TranscriptionService` with a fake that
+returns the **old** contract, so it must be updated or the whole e2e suite
+fails. Replace the `.useValue({ transcribe: ... })` block (around lines 27–32):
+
+```typescript
+      .overrideProvider(TranscriptionService)
+      .useValue({
+        transcribe: async () => ({
+          detected: 'en',
+          tracks: [
+            {
+              language: 'en',
+              task: 'translate',
+              segments: [{ start: 0, end: 1, text: 'hello world' }],
+            },
+          ],
+        }),
+      })
+```
+
+The existing `job.tracks[0].language === 'en'` and `job.tracks[1].language ===
+'ur'` assertions stay valid: this fake is English-only, so it yields a single
+track and the native-first ordering never applies.
+
+- [ ] **Step 7: Run the full backend suite**
 
 Run: `cd backend && npx jest && npx jest --config test/jest-e2e.json`
-Expected: PASS. If an e2e test asserts `tracks[0].language === 'en'`, update it to match the new ordering and note the change in the commit message.
+Expected: PASS, both suites.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
-git add backend/src/processing/transcription.service.ts backend/src/processing/transcription.service.spec.ts backend/src/processing/pipeline.service.ts backend/src/jobs/types.ts
+git add backend/src/processing/transcription.service.ts backend/src/processing/transcription.service.spec.ts backend/src/processing/pipeline.service.ts backend/src/jobs/types.ts backend/test/app.e2e-spec.ts
 git commit -m "Build caption tracks from the multi-track transcriber output"
 ```
 
