@@ -10,20 +10,56 @@ export interface RawSegment {
 }
 
 const MAX_WORDS = 4;
-const MAX_CHARS = 28;
-const MAX_GAP_S = 0.8; // silence longer than this starts a new caption
+const DEFAULT_MAX_CHARS = 28;
+const MAX_GAP_S = 0.8;      // silence longer than this starts a new caption
+const MAX_DURATION_S = 3.5; // no caption may sit on screen longer than this
 
 /**
- * Split whisper sentences into short one-line caption chunks (3-4 words)
- * that flip quickly as speech flows. Segments without word timings pass
- * through unchanged.
+ * Character budget per line by language. Scripts rendered with a size boost
+ * (langfonts.ts) occupy more width per character, so they need a tighter cap.
  */
-export function chunkSegments(raw: RawSegment[]): Segment[] {
+const MAX_CHARS_BY_LANG: Record<string, number> = { ur: 18, ar: 20, fa: 20, he: 20, hi: 22 };
+
+/** Split a segment with no word timings into <=MAX_DURATION_S slices. */
+function splitByDuration(seg: RawSegment): Segment[] {
+  const dur = seg.end - seg.start;
+  if (dur <= MAX_DURATION_S) {
+    return [{ id: randomUUID(), start: seg.start, end: seg.end, text: seg.text }];
+  }
+  const parts = Math.ceil(dur / MAX_DURATION_S);
+  const toks = seg.text.split(/\s+/).filter(Boolean);
+  if (toks.length === 0) {
+    return [{ id: randomUUID(), start: seg.start, end: seg.end, text: seg.text }];
+  }
+  const per = Math.ceil(toks.length / parts);
+  const out: Segment[] = [];
+  for (let p = 0; p < parts; p++) {
+    const slice = toks.slice(p * per, (p + 1) * per);
+    if (slice.length === 0) continue;
+    out.push({
+      id: randomUUID(),
+      start: seg.start + (dur * p) / parts,
+      end: seg.start + (dur * (p + 1)) / parts,
+      text: slice.join(' '),
+    });
+  }
+  // trailing slice must land exactly on the original end
+  out[out.length - 1].end = seg.end;
+  return out;
+}
+
+/**
+ * Split whisper sentences into short one-line caption chunks that flip quickly
+ * as speech flows. Segments without word timings are split by duration so a
+ * long sentence can never freeze on screen.
+ */
+export function chunkSegments(raw: RawSegment[], language = 'en'): Segment[] {
+  const maxChars = MAX_CHARS_BY_LANG[language] ?? DEFAULT_MAX_CHARS;
   const out: Segment[] = [];
 
   for (const seg of raw) {
     if (!seg.words || seg.words.length === 0) {
-      out.push({ id: randomUUID(), start: seg.start, end: seg.end, text: seg.text });
+      out.push(...splitByDuration(seg));
       continue;
     }
 
@@ -47,7 +83,8 @@ export function chunkSegments(raw: RawSegment[]): Segment[] {
       if (
         current.length >= MAX_WORDS ||
         (prev && word.start - prev.end > MAX_GAP_S) ||
-        (current.length > 0 && joinedLength > MAX_CHARS)
+        (current.length > 0 && word.end - current[0].start > MAX_DURATION_S) ||
+        (current.length > 0 && joinedLength > maxChars)
       ) {
         flush();
       }

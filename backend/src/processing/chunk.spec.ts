@@ -86,3 +86,58 @@ describe('chunkSegments', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe('duration cap', () => {
+  it('splits a long segment that has no word timings', () => {
+    const raw: RawSegment[] = [
+      { start: 17.2, end: 30.1, text: 'they do not understand how to move on from here at all' },
+    ];
+    const chunks = chunkSegments(raw);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const c of chunks) expect(c.end - c.start).toBeLessThanOrEqual(3.5 + 1e-9);
+    // no text is lost or reordered
+    expect(chunks.map((c) => c.text).join(' ')).toBe(
+      'they do not understand how to move on from here at all',
+    );
+    // the split spans the original range exactly
+    expect(chunks[0].start).toBeCloseTo(17.2);
+    expect(chunks[chunks.length - 1].end).toBeCloseTo(30.1);
+  });
+
+  it('leaves a short timing-less segment alone', () => {
+    const raw: RawSegment[] = [{ start: 0, end: 2, text: 'short line' }];
+    expect(chunkSegments(raw)).toHaveLength(1);
+  });
+
+  it('caps duration on the word-timing path too', () => {
+    // 9 one-second words: MAX_WORDS alone would allow a 4s chunk, so this
+    // only passes once the duration cap applies to the word path as well.
+    const words = Array.from({ length: 9 }, (_, i) => ({
+      start: i, end: i + 1, text: `w${i}`,
+    }));
+    const raw: RawSegment[] = [
+      { start: 0, end: 9, text: words.map((w) => w.text).join(' '), words },
+    ];
+    const chunks = chunkSegments(raw);
+    expect(chunks.length).toBeGreaterThan(2);
+    for (const c of chunks) {
+      expect(c.end - c.start).toBeLessThanOrEqual(3.5 + 1e-9);
+    }
+  });
+});
+
+describe('per-language width', () => {
+  it('uses a tighter character cap for Urdu than for English', () => {
+    const words = [
+      { start: 0, end: 0.4, text: 'آجآجآج' },
+      { start: 0.4, end: 0.8, text: 'ہمہمہم' },
+      { start: 0.8, end: 1.2, text: 'اساساس' },
+      { start: 1.2, end: 1.6, text: 'نئینئی' },
+    ];
+    const raw: RawSegment[] = [{ start: 0, end: 1.6, text: 'آجآجآج ہمہمہم اساساس نئینئی', words }];
+    const en = chunkSegments(raw, 'en');
+    const ur = chunkSegments(raw, 'ur');
+    expect(ur.length).toBeGreaterThan(en.length);
+    for (const c of ur) expect(c.text.length).toBeLessThanOrEqual(18);
+  });
+});
