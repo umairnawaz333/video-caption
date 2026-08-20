@@ -167,7 +167,12 @@ the range so the UI bar stays monotonic.
 
 `pipeline.service.ts` currently hardcodes `tracks: [{ language: 'en', ... }]`.
 It maps the returned tracks instead, running each through `chunkSegments`.
-Track order determines display order; `en` stays first for existing videos.
+Track order determines display order, and the **native track goes first**:
+`ass.ts` picks the first word-bearing track as its karaoke driver, and the
+native track is the one whose words match the audio. English-only videos are
+unaffected, since they have a single track. Argos translation does not follow
+this order — it only has `en -> X` models, so it always pivots from the track
+whose language is `en`, looked up by language rather than by position.
 
 `TranscriptResult` in `transcription.service.ts` changes shape accordingly.
 `Job.tracks`' comment (`v1: exactly one, language 'en'`) is now wrong and is
