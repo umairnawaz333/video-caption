@@ -28,7 +28,7 @@ const ALIGN: Record<CaptionStyle['position'], number> = { bottom: 2, middle: 5, 
 const styleName = (trackIdx: number) => (trackIdx === 0 ? 'Caption' : `Caption${trackIdx + 1}`);
 
 /** Arabic/Hebrew/Syriac + presentation forms: text that libass would scramble if split. */
-export const hasRtlText = (text: string) => /[֐-ࣿיִ-﷿ﹰ-﻿]/.test(text);
+const hasRtlText = (text: string) => /[֐-ࣿיִ-﷿ﹰ-﻿]/.test(text);
 
 /** One caption track to render; order in the array = line order, top first. */
 export interface AssTrack {
