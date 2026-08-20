@@ -1,18 +1,17 @@
 'use client';
 import {
-  findActiveSegment, findActiveWordIndex, positionToCss, styleToCss, wordBoxCss,
+  findActiveSegment, findActiveWordIndex, positionToCss, shouldHighlightWords, styleToCss, wordBoxCss,
 } from '@/lib/captionStyle';
-import { hasRtlText, langLineCss, RTL_LANGS } from '@/lib/languages';
+import { langLineCss } from '@/lib/languages';
 import type { CaptionStyle, CaptionTrack, Segment } from '@/lib/types';
 
 function WordLine({
-  segment, style, currentTime, containerHeight, rtl,
+  segment, style, currentTime, containerHeight,
 }: {
   segment: Segment;
   style: CaptionStyle;
   currentTime: number;
   containerHeight: number;
-  rtl: boolean;
 }) {
   const hasWords = !!segment.words && segment.words.length > 0;
   // wordLagSec delays the highlight to compensate for whisper's early word starts
@@ -23,10 +22,7 @@ function WordLine({
     return <>{segment.words![wordIdx].text}</>;
   }
 
-  // no word-highlight on RTL lines: the burned export can't karaoke-split
-  // right-to-left text, so the preview matches by rendering it whole
-  const highlightIdx =
-    style.highlight.enabled && !rtl && !hasRtlText(segment.text) ? wordIdx : -1;
+  const highlightIdx = shouldHighlightWords(style, segment) ? wordIdx : -1;
   if (highlightIdx === -1) return <>{segment.text}</>;
 
   return (
@@ -97,7 +93,6 @@ export default function CaptionOverlay({
             style={style}
             currentTime={currentTime}
             containerHeight={containerHeight}
-            rtl={RTL_LANGS.has(language)}
           />
         </span>
       ))}
