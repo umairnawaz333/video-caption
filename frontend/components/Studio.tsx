@@ -18,10 +18,12 @@ export default function Studio({ job, onReset }: { job: PublicJob; onReset: () =
   const firstLang = job.tracks[0]?.language ?? 'en';
   const [tracks, setTracks] = useState<CaptionTrack[]>(job.tracks);
   const [shown, setShown] = useState<string[]>([firstLang]);
-  // one style per language; new languages start as a copy of the first style
-  const [styles, setStyles] = useState<Record<string, CaptionStyle>>({
-    [firstLang]: { ...PRESETS[0].style },
-  });
+  // one style per language; a job can arrive with several tracks already (the
+  // native + English whisper passes), so seed every one — a missing entry
+  // would make the export request fail style validation.
+  const [styles, setStyles] = useState<Record<string, CaptionStyle>>(() =>
+    Object.fromEntries(job.tracks.map((t) => [t.language, { ...PRESETS[0].style }])),
+  );
   const [styleTab, setStyleTab] = useState(firstLang);
   const [currentTime, setCurrentTime] = useState(0);
   const [containerHeight, setContainerHeight] = useState(0);

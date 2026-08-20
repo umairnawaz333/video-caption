@@ -28,8 +28,14 @@ export class RenderingController {
     // per-language styles preferred; a single `style` applies to all languages
     const stylesByLang: Record<string, CaptionStyle> = {};
     if (body?.styles && typeof body.styles === 'object') {
+      const given = body.styles as Record<string, unknown>;
+      // a language with no style of its own inherits the first one's (the
+      // service applies the fallback); only an empty map is an error
       for (const lang of languages) {
-        stylesByLang[lang] = validateStyle((body.styles as Record<string, unknown>)[lang]);
+        if (given[lang] !== undefined) stylesByLang[lang] = validateStyle(given[lang]);
+      }
+      if (Object.keys(stylesByLang).length === 0) {
+        throw new BadRequestException('invalid caption style');
       }
     } else {
       const style = validateStyle(body?.style);
