@@ -287,23 +287,26 @@ describe('generateAssTracks RTL safety', () => {
     highlight: { enabled: true, color: '#FFD700', mode: 'color' },
   };
 
-  it('never karaoke-splits an RTL driver: text stays whole', () => {
+  it('karaoke-splits an RTL driver, emitting words in visual order', () => {
     const ass = generateAssTracks([{ segments: arWords, style: hlStyle, rtl: true }], video);
     const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
-    expect(events).toHaveLength(1);
-    expect(events[0]).toContain('مرحبا بكم في تطبيق');
-    expect(events[0]).not.toContain('\\1c');
+    expect(events).toHaveLength(4); // one per word, no longer blocked for RTL
+    const first = events[0];
+    // visual left-to-right is the reverse of logical for an all-RTL line
+    expect(first.indexOf('تطبيق')).toBeLessThan(first.indexOf('في'));
+    expect(first.indexOf('في')).toBeLessThan(first.indexOf('بكم'));
+    expect(first.indexOf('بكم')).toBeLessThan(first.indexOf('مرحبا'));
+    expect(first).toContain('\\1c');
   });
 
-  it('prefers the LTR words track as driver when both have words', () => {
+  it('uses the first track with words as driver, even when it is RTL', () => {
     const ass = generateAssTracks(
       [{ segments: arWords, style: hlStyle, rtl: true }, { segments: enWords, style: hlStyle }],
       video,
     );
     const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
-    expect(events).toHaveLength(2); // one per ENGLISH word
-    for (const e of events) expect(e).toContain('مرحبا بكم في تطبيق'); // arabic static + intact
-    expect(events[0]).toContain('{\\1c&H00D7FF&}welcome{\\1c&HFFFFFF&}');
+    expect(events).toHaveLength(4); // one per ARABIC word — it drives now
+    for (const e of events) expect(e).toContain('welcome to the app'); // english static, unsplit
   });
 
   it('still allows single-word mode for an RTL driver', () => {
@@ -314,5 +317,60 @@ describe('generateAssTracks RTL safety', () => {
     const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
     expect(events).toHaveLength(4);
     expect(events[0]).toContain(',مرحبا');
+  });
+});
+
+describe('RTL word highlighting', () => {
+  const hl: CaptionStyle = {
+    ...baseStyle,
+    highlight: { enabled: true, color: '#FDE047', mode: 'color' },
+  };
+  const urduSeg: Segment = {
+    id: 'u1', start: 0, end: 1.2, text: 'آج ہم اس',
+    words: [
+      { start: 0, end: 0.4, text: 'آج' },
+      { start: 0.4, end: 0.8, text: 'ہم' },
+      { start: 0.8, end: 1.2, text: 'اس' },
+    ],
+  };
+
+  it('emits one karaoke event per word for an RTL track', () => {
+    const ass = generateAssTracks([{ segments: [urduSeg], style: hl, rtl: true }], video);
+    const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
+    expect(events).toHaveLength(3);
+  });
+
+  it('orders RTL words right-to-left in the emitted line', () => {
+    const ass = generateAssTracks([{ segments: [urduSeg], style: hl, rtl: true }], video);
+    const first = ass.split('\n').find((l) => l.startsWith('Dialogue:'))!;
+    const body = first.slice(first.indexOf(',,') + 2);
+    // visual left-to-right is the reverse of logical, so 'اس' comes first
+    expect(body.indexOf('اس')).toBeLessThan(body.indexOf('ہم'));
+    expect(body.indexOf('ہم')).toBeLessThan(body.indexOf('آج'));
+  });
+
+  it('keeps an embedded English phrase forwards in a code-switched line', () => {
+    const mixed: Segment = {
+      id: 'm1', start: 0, end: 1.6, text: 'یہ the first one',
+      words: [
+        { start: 0, end: 0.4, text: 'یہ' },
+        { start: 0.4, end: 0.8, text: 'the' },
+        { start: 0.8, end: 1.2, text: 'first' },
+        { start: 1.2, end: 1.6, text: 'one' },
+      ],
+    };
+    const ass = generateAssTracks([{ segments: [mixed], style: hl, rtl: true }], video);
+    const first = ass.split('\n').find((l) => l.startsWith('Dialogue:'))!;
+    const body = first.slice(first.indexOf(',,') + 2);
+    expect(body.indexOf('the')).toBeLessThan(body.indexOf('first'));
+    expect(body.indexOf('first')).toBeLessThan(body.indexOf('one'));
+    // the Urdu word sits to the right of the English run
+    expect(body.indexOf('one')).toBeLessThan(body.indexOf('یہ'));
+  });
+
+  it('still emits a plain line when highlight is disabled', () => {
+    const ass = generateAssTracks([{ segments: [urduSeg], style: baseStyle, rtl: true }], video);
+    const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
+    expect(events).toHaveLength(1);
   });
 });

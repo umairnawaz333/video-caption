@@ -1,4 +1,5 @@
 import { CaptionStyle, Segment } from '../jobs/types';
+import { visualOrder } from './bidi';
 
 /** '#RRGGBB' + transparency (0 = opaque, 1 = invisible) -> ASS '&HAABBGGRR' */
 export function hexToAssColor(hex: string, transparency = 0): string {
@@ -35,7 +36,7 @@ export interface AssTrack {
   style: CaptionStyle; // per-track appearance (font, colors, box, highlight, ...)
   fontFamily?: string; // per-script override (e.g. Noto Nastaliq Urdu); wins over style font
   fontScale?: number;  // size multiplier for small-glyph scripts (default 1)
-  rtl?: boolean;       // right-to-left script: never karaoke-split this track
+  rtl?: boolean;       // right-to-left script: sets paragraph direction for word ordering
 }
 
 export function generateAss(
@@ -99,16 +100,14 @@ export function generateAssTracks(
 
   // the "driver" track carries word timings and drives event timing; other
   // tracks (translations, which share chunk timings) render as static lines.
-  // Prefer an LTR track with words — RTL lines cannot be karaoke-split.
+  // Any track with word timings can drive: word runs are emitted in visual
+  // order, so an RTL driver is no longer a problem.
   const multi = tracks.length > 1;
   const hasWords = (t: AssTrack) => t.segments.some((s) => s.words && s.words.length > 0);
-  let driverIdx = tracks.findIndex((t) => !t.rtl && hasWords(t));
-  if (driverIdx === -1) driverIdx = tracks.findIndex(hasWords);
+  let driverIdx = tracks.findIndex(hasWords);
   if (driverIdx === -1) driverIdx = 0;
   const driver = tracks[driverIdx];
   const dr = renders[driverIdx];
-  // RTL drivers may single-word (one word per event is order-safe) but never word-split
-  const canSplitWords = !driver.rtl;
   const prefix = (ti: number) => (multi ? `{\\r${styleName(ti)}}` : '');
 
   // karaoke tags come from the driver track's own style (&HBBGGRR&, no alpha)
@@ -150,16 +149,19 @@ export function generateAssTracks(
       return s.words!.map((w, i) => event(...wordSpan(s, i), assemble(si, dr.tx(w.text))));
     }
 
-    // per-segment content guard: mislabeled tracks can carry RTL text
-    if (!dr.style.highlight.enabled || !segWords || !canSplitWords || hasRtlText(s.text)) {
+    if (!dr.style.highlight.enabled || !segWords) {
       return [event(s.start, s.end, assemble(si, dr.tx(s.text)))];
     }
 
-    // karaoke: one event per word; the active word is tinted ('color') or
-    // wrapped in a thick colored stroke ('box'), the rest stay unchanged
+    // karaoke: one event per word. libass lays tag-separated runs out
+    // left-to-right in file order, so hand it the words already in visual
+    // order — otherwise RTL and code-switched lines come out scrambled.
+    const rtlLine = !!driver.rtl || hasRtlText(s.text);
+    const order = visualOrder(s.words!.map((w) => w.text), rtlLine);
     return s.words!.map((_, i) => {
-      const line = s.words!
-        .map((w, j) => {
+      const line = order
+        .map((j) => {
+          const w = s.words![j];
           if (j !== i) return dr.tx(w.text);
           return dr.style.highlight.mode === 'box'
             ? `${boxOnTag}${dr.tx(w.text)}${boxOffTag}`

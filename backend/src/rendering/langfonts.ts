@@ -13,8 +13,7 @@ export const LANG_RENDER: Record<string, { font: string; scale?: number }> = {
 };
 
 /**
- * Right-to-left languages. Karaoke word-splitting is disabled for these at
- * burn time: libass lays out tag-separated runs in visual order, which
- * scrambles RTL word order when override tags are inserted mid-line.
+ * Right-to-left languages. Used for paragraph direction when reordering word
+ * runs into visual order at burn time (see rendering/bidi.ts).
  */
 export const RTL_LANGS = new Set(['ar', 'fa', 'he', 'ur']);
