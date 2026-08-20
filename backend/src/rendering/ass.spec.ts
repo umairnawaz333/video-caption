@@ -258,6 +258,40 @@ describe('generateAssTracks (multi-language)', () => {
     const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
     expect(events).toHaveLength(1);
     expect(events[0]).toContain('Dialogue: 0,0:00:02.00,0:00:03.00');
+    // the urdu segment (0-1s) does not overlap the driver chunk (2-3s), so it
+    // is not paired onto this event — lines are matched by time, not by index
+    expect(events[0]).toContain('{\\rCaption}plain');
+    expect(events[0]).not.toContain('ہیلو دنیا');
+  });
+
+  it('pairs the second line by time when the two tracks are chunked differently', () => {
+    // both passes carry word timings and are chunked independently: 3 driver
+    // chunks against 2 english ones, with boundaries that do not line up
+    const withWords = (id: string, start: number, end: number, text: string): Segment => ({
+      id, start, end, text,
+      words: text.split(' ').map((w, i, a) => ({
+        start: start + ((end - start) * i) / a.length,
+        end: start + ((end - start) * (i + 1)) / a.length,
+        text: w,
+      })),
+    });
+    const driver = [
+      withWords('d1', 0, 1, 'alif'),
+      withWords('d2', 1, 2, 'bay'),
+      withWords('d3', 2, 3, 'jeem'),
+    ];
+    const other = [withWords('o1', 0, 2, 'first'), withWords('o2', 2, 3, 'second')];
+
+    const ass = generateAssTracks(
+      [{ segments: driver, style: baseStyle }, { segments: other, style: baseStyle }],
+      video,
+    );
+    const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
+    expect(events).toHaveLength(3);
+    // index pairing would put 'second' on chunk 2 and nothing on chunk 3
+    expect(events[0]).toContain('{\\rCaption}alif\\N{\\rCaption2}first');
+    expect(events[1]).toContain('{\\rCaption}bay\\N{\\rCaption2}first');
+    expect(events[2]).toContain('{\\rCaption}jeem\\N{\\rCaption2}second');
   });
 });
 

@@ -130,27 +130,36 @@ export function generateAssTracks(
     i === s.words!.length - 1 ? s.end : lagged(s, i + 1),
   ];
 
-  // full event text for chunk si, with the driver track's line swapped in
-  const assemble = (si: number, driverLine: string): string =>
-    tracks
+  // The two whisper passes are chunked independently (a 188s clip measured
+  // 167 native chunks against 151 English ones), so a non-driver line must be
+  // found by TIME, not by the driver's chunk index — index pairing drifts
+  // further out of sync with every extra chunk. Identical boundaries still
+  // resolve to the identical segment, so single-source output is unchanged.
+  const at = (segs: Segment[], t: number) => segs.find((s) => t >= s.start && t < s.end);
+
+  // full event text for driver chunk `ds`, with the driver track's line swapped in
+  const assemble = (ds: Segment, driverLine: string): string => {
+    const mid = (ds.start + ds.end) / 2;
+    return tracks
       .map((t, ti) => {
         if (ti === driverIdx) return prefix(ti) + driverLine;
-        const seg = t.segments[si];
+        const seg = at(t.segments, mid);
         return seg ? prefix(ti) + renders[ti].tx(seg.text) : null;
       })
       .filter((l): l is string => l !== null)
       .join('\\N');
+  };
 
-  const events = driver.segments.flatMap((s, si) => {
+  const events = driver.segments.flatMap((s) => {
     const segWords = !!s.words && s.words.length > 0;
 
     // one word at a time, big (safe for RTL: one word per event)
     if (dr.style.singleWord && segWords) {
-      return s.words!.map((w, i) => event(...wordSpan(s, i), assemble(si, dr.tx(w.text))));
+      return s.words!.map((w, i) => event(...wordSpan(s, i), assemble(s, dr.tx(w.text))));
     }
 
     if (!dr.style.highlight.enabled || !segWords) {
-      return [event(s.start, s.end, assemble(si, dr.tx(s.text)))];
+      return [event(s.start, s.end, assemble(s, dr.tx(s.text)))];
     }
 
     // karaoke: one event per word. libass lays tag-separated runs out
@@ -168,7 +177,7 @@ export function generateAssTracks(
             : `${highlightTag}${dr.tx(w.text)}${primaryTag}`;
         })
         .join(' ');
-      return event(...wordSpan(s, i), assemble(si, line));
+      return event(...wordSpan(s, i), assemble(s, line));
     });
   });
 
