@@ -33,14 +33,22 @@ export class PipelineService {
         this.jobs.update(jobId, { progress: pct }),
       );
 
+      const built = result.tracks.map((t) => ({
+        language: t.language,
+        segments: chunkSegments(t.segments, t.language),
+      }));
+      // The native-language track leads: it is the video's primary language,
+      // and tracks[0] anchors the stacked block's style at burn time.
+      // English-only videos are unaffected (single track).
+      const ordered = [
+        ...built.filter((t) => t.language !== 'en'),
+        ...built.filter((t) => t.language === 'en'),
+      ];
+
       this.jobs.update(jobId, {
         status: 'ready',
         progress: 100,
-        tracks: [{
-          language: 'en',
-          // short one-line chunks that flip quickly as speech flows
-          segments: chunkSegments(result.segments),
-        }],
+        tracks: ordered,
       });
     } catch (e) {
       this.logger.error(`job ${jobId} failed`, e as Error);

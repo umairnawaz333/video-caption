@@ -26,8 +26,14 @@ describe('upload → transcribe flow (e2e, stubbed processors)', () => {
       .overrideProvider(TranscriptionService)
       .useValue({
         transcribe: async () => ({
-          language: 'en',
-          segments: [{ start: 0, end: 1, text: 'hello world' }],
+          detected: 'en',
+          tracks: [
+            {
+              language: 'en',
+              task: 'translate',
+              segments: [{ start: 0, end: 1, text: 'hello world' }],
+            },
+          ],
         }),
       })
       .overrideProvider(TranslationService)

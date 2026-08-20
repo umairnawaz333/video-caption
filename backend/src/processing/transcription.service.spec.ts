@@ -12,13 +12,28 @@ describe('TranscriptionService', () => {
     return svc;
   }
 
-  it('parses sidecar JSON output', async () => {
+  it('parses multi-track sidecar JSON output', async () => {
     const fake = path.join(dir, 'ok.py');
     fs.writeFileSync(fake, `import json,sys
-json.dump({"language":"en","segments":[{"start":0.0,"end":1.0,"text":"hi"}]}, sys.stdout)`);
+json.dump({"detected":"ur","tracks":[
+  {"language":"en","task":"translate","segments":[{"start":0.0,"end":1.0,"text":"hi","words":[]}]},
+  {"language":"ur","task":"transcribe","segments":[{"start":0.0,"end":1.0,"text":"\\u0622\\u062c","words":[{"start":0.0,"end":1.0,"text":"\\u0622\\u062c"}]}]}
+]}, sys.stdout)`);
     const result = await makeService(fake).transcribe('/any/audio.wav');
-    expect(result.language).toBe('en');
-    expect(result.segments).toEqual([{ start: 0, end: 1, text: 'hi' }]);
+    expect(result.detected).toBe('ur');
+    expect(result.tracks.map((t) => t.language)).toEqual(['en', 'ur']);
+    expect(result.tracks[1].segments[0].words).toHaveLength(1);
+  });
+
+  it('handles an English-only video as a single track', async () => {
+    const fake = path.join(dir, 'en.py');
+    fs.writeFileSync(fake, `import json,sys
+json.dump({"detected":"en","tracks":[
+  {"language":"en","task":"translate","segments":[{"start":0.0,"end":1.0,"text":"hi","words":[]}]}
+]}, sys.stdout)`);
+    const result = await makeService(fake).transcribe('/any/audio.wav');
+    expect(result.tracks).toHaveLength(1);
+    expect(result.tracks[0].language).toBe('en');
   });
 
   it('rejects with stderr on sidecar failure', async () => {
@@ -40,10 +55,10 @@ print("model exploded", file=sys.stderr); sys.exit(3)`);
 print("PROGRESS 25", file=sys.stderr, flush=True)
 print("PROGRESS 80", file=sys.stderr, flush=True)
 print("some other log line", file=sys.stderr, flush=True)
-json.dump({"language":"ur","segments":[]}, sys.stdout)`);
+json.dump({"detected":"ur","tracks":[{"language":"ur","task":"transcribe","segments":[]}]}, sys.stdout)`);
     const seen: number[] = [];
     const result = await makeService(fake).transcribe('/any/audio.wav', (pct) => seen.push(pct));
-    expect(result.language).toBe('ur');
+    expect(result.detected).toBe('ur');
     expect(seen).toEqual([25, 80]);
   });
 });

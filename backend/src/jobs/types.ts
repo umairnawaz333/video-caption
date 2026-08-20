@@ -40,7 +40,7 @@ export interface Job {
   translating?: string | null;  // language code currently being translated
   translateError?: string;      // last translation failure, cleared on retry
   video?: VideoMeta;
-  tracks: CaptionTrack[];       // v1: exactly one, language 'en'
+  tracks: CaptionTrack[];       // native language first when detected, then 'en'
   createdAt: number;
   dir: string;                  // tmp/<id> — never sent to the client
 }
