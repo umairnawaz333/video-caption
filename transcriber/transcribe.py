@@ -55,11 +55,13 @@ def serialize(segs):
     return out
 
 
-def run_pass(model, audio, task, language, lo, hi):
-    segments, info = model.transcribe(
+def start_pass(model, audio, task, language):
+    """Kick off a pass. `info` (including the detected language) is populated
+    here, before the returned generator is drained -- which is what lets the
+    caller pick a progress range that knows whether a second pass will run."""
+    return model.transcribe(
         audio, task=task, language=language, vad_filter=True, word_timestamps=True
     )
-    return collect(segments, info, lo, hi), info
 
 
 def main() -> int:
@@ -81,15 +83,20 @@ def main() -> int:
     model = WhisperModel(args.model, device="cpu", compute_type="int8")
 
     # pass 1: English, always. Also gives us language detection.
-    en_segs, info = run_pass(model, args.audio, "translate", None, 0, 50)
+    segments, info = start_pass(model, args.audio, "translate", None)
     detected = info.language
+    native = detected if args.native == "auto" else args.native
+    two_passes = args.native != "off" and bool(native) and native != "en"
+    # only split the bar in half when a second pass will actually run, or an
+    # English-only job would crawl to 50% and then jump straight to 100
+    en_segs = collect(segments, info, 0, 50 if two_passes else 100)
     tracks = [{"language": "en", "task": "translate", "segments": serialize(en_segs)}]
 
-    native = detected if args.native == "auto" else args.native
-    if args.native != "off" and native and native != "en":
+    if two_passes:
         # pass 2 is best-effort: a failure here must not lose the English track
         try:
-            nat_segs, _ = run_pass(model, args.audio, "transcribe", native, 50, 100)
+            nat_segments, nat_info = start_pass(model, args.audio, "transcribe", native)
+            nat_segs = collect(nat_segments, nat_info, 50, 100)
             tracks.append(
                 {"language": native, "task": "transcribe", "segments": serialize(nat_segs)}
             )
