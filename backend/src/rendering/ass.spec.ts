@@ -296,7 +296,13 @@ describe('generateAssTracks RTL safety', () => {
     expect(first.indexOf('تطبيق')).toBeLessThan(first.indexOf('في'));
     expect(first.indexOf('في')).toBeLessThan(first.indexOf('بكم'));
     expect(first.indexOf('بكم')).toBeLessThan(first.indexOf('مرحبا'));
-    expect(first).toContain('\\1c');
+    // event 0 highlights logical word 0 ('مرحبا'), which sits rightmost/last
+    // in the visual line — this is the case an off-by-one would get wrong
+    expect(first).toContain('تطبيق في بكم {\\1c&H00D7FF&}مرحبا{\\1c&HFFFFFF&}');
+    // the highlight must move for event 1: logical word 1 ('بكم') tagged,
+    // logical word 0 ('مرحبا') now plain
+    expect(events[1]).toContain('تطبيق في {\\1c&H00D7FF&}بكم{\\1c&HFFFFFF&} مرحبا');
+    expect(events[1]).not.toContain('{\\1c&H00D7FF&}مرحبا');
   });
 
   it('uses the first track with words as driver, even when it is RTL', () => {
@@ -349,6 +355,20 @@ describe('RTL word highlighting', () => {
     expect(body.indexOf('ہم')).toBeLessThan(body.indexOf('آج'));
   });
 
+  it('wraps the correct logical word, and moves the highlight, across events', () => {
+    // hl.highlight.color '#FDE047' -> hexToAssColor -> &H0047E0FD -> tag hex '47E0FD';
+    // base textColor '#FFFFFF' -> primary tag hex 'FFFFFF' (see hexToAssColor/trackRender in ass.ts)
+    const ass = generateAssTracks([{ segments: [urduSeg], style: hl, rtl: true }], video);
+    const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
+    // event 0 highlights logical word 0 ('آج'), which sits rightmost/last in
+    // the visual line ('اس ہم آج') — an off-by-one would tag 'اس' instead
+    expect(events[0]).toContain('اس ہم {\\1c&H47E0FD&}آج{\\1c&HFFFFFF&}');
+    // the highlight must move for event 1: logical word 1 ('ہم') tagged,
+    // logical word 0 ('آج') now plain and untagged
+    expect(events[1]).toContain('اس {\\1c&H47E0FD&}ہم{\\1c&HFFFFFF&} آج');
+    expect(events[1]).not.toContain('{\\1c&H47E0FD&}آج');
+  });
+
   it('keeps an embedded English phrase forwards in a code-switched line', () => {
     const mixed: Segment = {
       id: 'm1', start: 0, end: 1.6, text: 'یہ the first one',
@@ -360,17 +380,42 @@ describe('RTL word highlighting', () => {
       ],
     };
     const ass = generateAssTracks([{ segments: [mixed], style: hl, rtl: true }], video);
-    const first = ass.split('\n').find((l) => l.startsWith('Dialogue:'))!;
+    const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
+    const first = events[0];
     const body = first.slice(first.indexOf(',,') + 2);
     expect(body.indexOf('the')).toBeLessThan(body.indexOf('first'));
     expect(body.indexOf('first')).toBeLessThan(body.indexOf('one'));
     // the Urdu word sits to the right of the English run
     expect(body.indexOf('one')).toBeLessThan(body.indexOf('یہ'));
+    // event 0 highlights logical word 0 ('یہ'), the RTL word, which sits
+    // rightmost/last after the whole (forward) English run
+    expect(first).toContain('the first one {\\1c&H47E0FD&}یہ{\\1c&HFFFFFF&}');
+    // event 1 highlights logical word 1 ('the'), an LTR word inside the
+    // embedded English run — this is where a logical/visual mismatch is
+    // most likely to surface
+    expect(events[1]).toContain('{\\1c&H47E0FD&}the{\\1c&HFFFFFF&} first one یہ');
   });
 
   it('still emits a plain line when highlight is disabled', () => {
     const ass = generateAssTracks([{ segments: [urduSeg], style: baseStyle, rtl: true }], video);
     const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
     expect(events).toHaveLength(1);
+  });
+
+  it('wraps the correct word in box mode on an RTL segment', () => {
+    // baseStyle.background: { color: '#000000', opacity: 0.6 } -> outlineColor
+    // hexToAssColor('#000000', 0.4) -> &H66000000 -> hex '000000'; fontSize 54
+    // (5% of 1080) -> outlineWidth = max(2, round(54*0.18)) = 10,
+    // boxWidth = max(4, round(54*0.22)) = 12 (see trackRender/generateAssTracks in ass.ts)
+    const boxStyle: CaptionStyle = {
+      ...baseStyle,
+      highlight: { enabled: true, color: '#FDE047', mode: 'box' },
+    };
+    const ass = generateAssTracks([{ segments: [urduSeg], style: boxStyle, rtl: true }], video);
+    const events = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
+    // event 0 highlights logical word 0 ('آج'), rightmost/last visually
+    expect(events[0]).toContain('اس ہم {\\bord12\\3c&H47E0FD&}آج{\\bord10\\3c&H000000&}');
+    // the highlight moves to logical word 1 ('ہم') for event 1
+    expect(events[1]).toContain('اس {\\bord12\\3c&H47E0FD&}ہم{\\bord10\\3c&H000000&} آج');
   });
 });
