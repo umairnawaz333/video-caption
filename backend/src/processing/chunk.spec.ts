@@ -174,3 +174,69 @@ describe('per-language width', () => {
     for (const c of ur) expect(c.text.length).toBeLessThanOrEqual(18);
   });
 });
+
+describe('degenerate whisper word timings', () => {
+  // faster-whisper's translate pass often stamps a segment's trailing words with
+  // the segment's own end time, giving start === end. A zero-duration caption
+  // renders for zero frames AND is rejected by PATCH /transcript's validator,
+  // which broke export entirely. chunkSegments must never emit one.
+  it('never emits a zero-duration chunk', () => {
+    const raw: RawSegment[] = [
+      {
+        start: 10.23, end: 11.09, text: 'share it with the WAP people',
+        words: [
+          { start: 10.23, end: 10.5, text: 'share' },
+          { start: 10.5, end: 10.7, text: 'it' },
+          { start: 10.7, end: 10.9, text: 'with' },
+          { start: 10.9, end: 11.09, text: 'the' },
+          { start: 11.09, end: 11.09, text: 'WAP' },
+          { start: 11.09, end: 11.09, text: 'people' },
+        ],
+      },
+    ];
+    const chunks = chunkSegments(raw);
+    for (const c of chunks) expect(c.end).toBeGreaterThan(c.start);
+    // no text may be lost
+    expect(chunks.map((c) => c.text).join(' ')).toBe('share it with the WAP people');
+  });
+
+  it('handles two consecutive zero-duration runs without losing text', () => {
+    const raw: RawSegment[] = [
+      {
+        start: 32.37, end: 34.83, text: 'the value of whatever you are doing You take out the',
+        words: [
+          { start: 32.37, end: 33.0, text: 'the' },
+          { start: 33.0, end: 33.5, text: 'value' },
+          { start: 33.5, end: 34.0, text: 'of' },
+          { start: 34.0, end: 34.83, text: 'whatever' },
+          { start: 34.83, end: 34.83, text: 'you' },
+          { start: 34.83, end: 34.83, text: 'are' },
+          { start: 34.83, end: 34.83, text: 'doing' },
+          { start: 34.83, end: 34.83, text: 'You' },
+          { start: 34.83, end: 34.83, text: 'take' },
+          { start: 34.83, end: 34.83, text: 'out' },
+          { start: 34.83, end: 34.83, text: 'the' },
+        ],
+      },
+    ];
+    const chunks = chunkSegments(raw);
+    for (const c of chunks) expect(c.end).toBeGreaterThan(c.start);
+    expect(chunks.map((c) => c.text).join(' ')).toBe(
+      'the value of whatever you are doing You take out the',
+    );
+  });
+
+  it('gives a wholly zero-duration segment a usable duration', () => {
+    // every word degenerate and the parent segment itself has no span
+    const raw: RawSegment[] = [
+      {
+        start: 17.19, end: 17.19, text: 'carrier',
+        words: [{ start: 17.19, end: 17.19, text: 'carrier' }],
+      },
+    ];
+    const chunks = chunkSegments(raw);
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].end).toBeGreaterThan(chunks[0].start);
+    expect(chunks[0].text).toBe('carrier');
+  });
+});

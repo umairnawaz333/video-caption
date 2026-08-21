@@ -13,12 +13,41 @@ const MAX_WORDS = 4;
 const DEFAULT_MAX_CHARS = 28;
 const MAX_GAP_S = 0.8;      // silence longer than this starts a new caption
 const MAX_DURATION_S = 3.5; // no caption may sit on screen longer than this
+const MIN_DURATION_S = 0.4; // floor for a caption that has no usable timing at all
 
 /**
  * Character budget per line by language. Scripts rendered with a size boost
  * (langfonts.ts) occupy more width per character, so they need a tighter cap.
  */
 const MAX_CHARS_BY_LANG: Record<string, number> = { ur: 18, ar: 20, fa: 20, he: 20, hi: 22 };
+
+/**
+ * Append a chunk, guaranteeing it is displayable (`end > start`).
+ *
+ * faster-whisper's translate pass routinely stamps a segment's trailing words
+ * with the segment's own end time, so `start === end`. Such a chunk renders for
+ * zero frames AND is rejected by PATCH /transcript's validator, which broke
+ * export outright. Those words were spoken as part of the preceding phrase, so
+ * merging them into the previous chunk is the temporally honest fix and loses no
+ * text. Only when nothing precedes them do we fall back to a minimum duration,
+ * where there is no neighbour to overlap.
+ *
+ * Every emission goes through here so the invariant holds for both the
+ * word-timing path and splitByDuration.
+ */
+function emit(out: Segment[], chunk: Segment): void {
+  if (chunk.end > chunk.start) {
+    out.push(chunk);
+    return;
+  }
+  const prev = out[out.length - 1];
+  if (prev) {
+    prev.text = `${prev.text} ${chunk.text}`.trim();
+    if (chunk.words?.length) prev.words = [...(prev.words ?? []), ...chunk.words];
+    return;
+  }
+  out.push({ ...chunk, end: chunk.start + MIN_DURATION_S });
+}
 
 /** Split a segment with no word timings into <=MAX_DURATION_S slices. */
 function splitByDuration(seg: RawSegment): Segment[] {
@@ -65,14 +94,14 @@ export function chunkSegments(raw: RawSegment[], language = 'en'): Segment[] {
 
   for (const seg of raw) {
     if (!seg.words || seg.words.length === 0) {
-      out.push(...splitByDuration(seg));
+      for (const c of splitByDuration(seg)) emit(out, c);
       continue;
     }
 
     let current: Word[] = [];
     const flush = () => {
       if (current.length === 0) return;
-      out.push({
+      emit(out, {
         id: randomUUID(),
         start: current[0].start,
         end: current[current.length - 1].end,
