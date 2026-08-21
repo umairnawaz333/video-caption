@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  findActiveSegment, findActiveWordIndex, hexWithOpacity, positionToCss, styleToCss,
+  findActiveSegment, findActiveWordIndex, hexWithOpacity, positionToCss, shouldHighlightWords, styleToCss,
 } from './captionStyle';
 import { PRESETS, FONTS } from './presets';
 import type { CaptionStyle, Segment } from './types';
@@ -112,5 +112,35 @@ describe('styleToCss expansion', () => {
     const css = styleToCss({ ...style, uppercase: true, bold: true }, 400);
     expect(css.textTransform).toBe('uppercase');
     expect(css.fontWeight).toBe(700);
+  });
+});
+
+describe('shouldHighlightWords', () => {
+  const words = [
+    { start: 0, end: 0.4, text: 'آج' },
+    { start: 0.4, end: 0.8, text: 'ہم' },
+  ];
+  const on: CaptionStyle = { ...style, highlight: { enabled: true, color: '#FDE047', mode: 'color' } };
+
+  it('highlights RTL segments now that the export supports it', () => {
+    const seg: Segment = { id: '1', start: 0, end: 0.8, text: 'آج ہم', words };
+    expect(shouldHighlightWords(on, seg)).toBe(true);
+  });
+
+  it('highlights code-switched segments', () => {
+    const seg: Segment = {
+      id: '2', start: 0, end: 0.8, text: 'یہ value',
+      words: [{ start: 0, end: 0.4, text: 'یہ' }, { start: 0.4, end: 0.8, text: 'value' }],
+    };
+    expect(shouldHighlightWords(on, seg)).toBe(true);
+  });
+
+  it('does not highlight without word timings', () => {
+    expect(shouldHighlightWords(on, { id: '3', start: 0, end: 1, text: 'آج ہم' })).toBe(false);
+  });
+
+  it('does not highlight when disabled', () => {
+    const seg: Segment = { id: '4', start: 0, end: 0.8, text: 'آج ہم', words };
+    expect(shouldHighlightWords(style, seg)).toBe(false);
   });
 });

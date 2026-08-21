@@ -26,8 +26,14 @@ describe('upload → transcribe flow (e2e, stubbed processors)', () => {
       .overrideProvider(TranscriptionService)
       .useValue({
         transcribe: async () => ({
-          language: 'en',
-          segments: [{ start: 0, end: 1, text: 'hello world' }],
+          detected: 'en',
+          tracks: [
+            {
+              language: 'en',
+              task: 'translate',
+              segments: [{ start: 0, end: 1, text: 'hello world' }],
+            },
+          ],
         }),
       })
       .overrideProvider(TranslationService)
@@ -210,7 +216,8 @@ describe('upload → transcribe flow (e2e, stubbed processors)', () => {
     await request(app.getHttpServer())
       .post(`/api/jobs/${id}/export`).send({ style, languages: ['en', 'en'] }).expect(400);
 
-    // the translated track can be removed; the original cannot
+    // translated tracks can be removed; transcribed ones cannot, whatever
+    // position they hold in job.tracks
     await request(app.getHttpServer())
       .delete(`/api/jobs/${id}/tracks/en`).expect(400);
     const afterDelete = await request(app.getHttpServer())

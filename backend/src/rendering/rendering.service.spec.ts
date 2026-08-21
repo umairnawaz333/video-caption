@@ -48,7 +48,9 @@ describe('RenderingService', () => {
     jobs.update(job.id, {
       status: 'ready',
       video: { filename: 'input.mp4', duration: 2, width: 640, height: 360 },
-      tracks: [{ language: 'en', segments: [{ id: '1', start: 0, end: 1, text: 'hi' }] }],
+      tracks: [
+        { language: 'en', source: 'whisper', segments: [{ id: '1', start: 0, end: 1, text: 'hi' }] },
+      ],
     });
     return job;
   }
@@ -73,5 +75,25 @@ describe('RenderingService', () => {
   it('rejects export when transcript not ready', async () => {
     const job = jobs.create();
     await expect(service.export(job.id, { en: style })).rejects.toThrow(/not ready/i);
+  });
+
+  it('falls back to the first language style for a language with none of its own', async () => {
+    const job = jobs.create();
+    fs.writeFileSync(path.join(job.dir, 'input.mp4'), 'x');
+    jobs.update(job.id, {
+      status: 'ready',
+      video: { filename: 'input.mp4', duration: 2, width: 640, height: 360 },
+      tracks: [
+        { language: 'ur', source: 'whisper', segments: [{ id: '1', start: 0, end: 1, text: 'سلام' }] },
+        { language: 'en', source: 'whisper', segments: [{ id: '2', start: 0, end: 1, text: 'hi' }] },
+      ],
+    });
+    // only 'ur' has a style; 'en' must inherit it rather than fail the export
+    await service.export(job.id, { ur: { ...style, textColor: '#112233' } }, ['ur', 'en']);
+    expect(jobs.get(job.id)!.status).toBe('done');
+    const ass = fs.readFileSync(path.join(job.dir, 'captions.ass'), 'utf8');
+    const styleLines = ass.split('\n').filter((l) => l.startsWith('Style:'));
+    expect(styleLines).toHaveLength(2);
+    for (const l of styleLines) expect(l).toContain('&H00332211'); // both use ur's color
   });
 });

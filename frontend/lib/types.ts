@@ -10,7 +10,9 @@ export interface Segment {
   text: string;
   words?: Word[];               // word-level timings; absent after manual text edits
 }
-export interface CaptionTrack { language: string; segments: Segment[] }
+/** 'whisper' = transcribed (not removable), 'translation' = Argos-added. */
+export type TrackSource = 'whisper' | 'translation';
+export interface CaptionTrack { language: string; segments: Segment[]; source: TrackSource }
 export interface VideoMeta { filename: string; duration: number; width: number; height: number }
 
 export interface CaptionStyle {

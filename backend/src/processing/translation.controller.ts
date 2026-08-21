@@ -29,6 +29,12 @@ export class TranslationController {
     if (!['ready', 'done'].includes(job.status) || !job.tracks[0]) {
       throw new BadRequestException('transcript is not ready yet');
     }
+    // Argos only ships en->X models, so every added language pivots through
+    // English. tracks[0] is the native track on non-English videos, so the
+    // English track must be looked up by language, never by position.
+    if (!job.tracks.some((t) => t.language === 'en')) {
+      throw new BadRequestException('the English track is required to add a language');
+    }
     if (job.translating) throw new BadRequestException('a translation is already running');
     if (job.tracks.some((t) => t.language === lang)) {
       throw new BadRequestException('this language was already added');
@@ -47,13 +53,16 @@ export class TranslationController {
     try {
       const job = this.jobs.get(jobId);
       if (!job) return;
-      const source = job.tracks[0].segments;
+      const en = job.tracks.find((t) => t.language === 'en');
+      if (!en) throw new BadRequestException('the English track is required to add a language');
+      const source = en.segments;
       const texts = source.map((s) => s.text);
       const translations = await this.translation.translate(texts, lang);
       const current = this.jobs.get(jobId);
       if (!current) return; // job was downloaded/cleaned up meanwhile
       current.tracks.push({
         language: lang,
+        source: 'translation',
         segments: source.map((s, i) => ({
           id: randomUUID(),
           start: s.start,

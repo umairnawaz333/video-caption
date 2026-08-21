@@ -75,3 +75,13 @@ export function findActiveWordIndex(segment: Segment, time: number): number {
   }
   return active;
 }
+
+/**
+ * Whether a segment should render as individually highlighted words.
+ * Script is deliberately not a factor: the ASS export reorders word runs into
+ * visual order (backend rendering/bidi.ts), so RTL and code-switched lines
+ * highlight correctly in both preview and burn.
+ */
+export function shouldHighlightWords(style: CaptionStyle, segment: Segment): boolean {
+  return style.highlight.enabled && !!segment.words && segment.words.length > 0;
+}

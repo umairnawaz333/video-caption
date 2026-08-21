@@ -40,6 +40,9 @@ export class JobsController {
         throw new BadRequestException('invalid segment');
       }
     }
+    // no language given = the leading track, which is the native one on a
+    // non-English video (pipeline.service puts it first to drive karaoke).
+    // The UI always sends an explicit language; this is the legacy default.
     const track = body.language
       ? job.tracks.find((t) => t.language === body.language)
       : job.tracks[0];
@@ -52,14 +55,18 @@ export class JobsController {
   deleteTrack(@Param('id') id: string, @Param('language') language: string) {
     const job = this.find(id);
     if (!job.tracks[0]) throw new BadRequestException('transcript not ready');
-    if (job.tracks[0].language === language) {
-      throw new BadRequestException('the original transcript cannot be removed');
-    }
     if (job.translating === language) {
       throw new BadRequestException('this translation is still running');
     }
     const idx = job.tracks.findIndex((t) => t.language === language);
     if (idx === -1) throw new NotFoundException('no such caption track');
+    // Protect by provenance, not position: both whisper tracks (English and
+    // the detected native language) cost half the transcription run each,
+    // cannot be regenerated, and the English one is the pivot every added
+    // language translates from.
+    if (job.tracks[idx].source !== 'translation') {
+      throw new BadRequestException('a transcribed track cannot be removed');
+    }
     job.tracks.splice(idx, 1);
     return this.jobs.toPublic(job);
   }

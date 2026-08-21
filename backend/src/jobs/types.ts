@@ -10,7 +10,18 @@ export interface Segment {
   text: string;
   words?: Word[];               // word-level timings; absent after manual text edits
 }
-export interface CaptionTrack { language: string; segments: Segment[] }
+/**
+ * Where a caption track came from. 'whisper' tracks are produced by the
+ * transcription pass and cannot be regenerated (there is no re-transcribe
+ * endpoint), so they are not deletable; 'translation' tracks are Argos
+ * output derived from the English track and can be re-added at any time.
+ */
+export type TrackSource = 'whisper' | 'translation';
+export interface CaptionTrack {
+  language: string;
+  segments: Segment[];
+  source: TrackSource;
+}
 export interface VideoMeta { filename: string; duration: number; width: number; height: number }
 
 export interface CaptionStyle {
@@ -40,7 +51,7 @@ export interface Job {
   translating?: string | null;  // language code currently being translated
   translateError?: string;      // last translation failure, cleared on retry
   video?: VideoMeta;
-  tracks: CaptionTrack[];       // v1: exactly one, language 'en'
+  tracks: CaptionTrack[];       // native language first when detected, then 'en'
   createdAt: number;
   dir: string;                  // tmp/<id> — never sent to the client
 }

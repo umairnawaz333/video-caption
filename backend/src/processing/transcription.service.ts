@@ -3,9 +3,15 @@ import { spawn } from 'child_process';
 import { config } from '../config';
 import { RawSegment } from './chunk';
 
+export interface SidecarTrack {
+  language: string;
+  task: string;
+  segments: RawSegment[];
+}
+
 export interface TranscriptResult {
-  language: string;       // detected source language
-  segments: RawSegment[]; // always English text (single translate pass)
+  detected: string;        // language whisper detected in the audio
+  tracks: SidecarTrack[];  // English first; native second when detected != en
 }
 
 @Injectable()
@@ -16,8 +22,8 @@ export class TranscriptionService {
     return new Promise((resolve, reject) => {
       const proc = spawn(
         config.pythonBin,
-        [this.script, '--audio', audioPath, '--model', config.whisperModel],
-        { timeout: 1_800_000 }, // 30 min hard cap
+        [this.script, '--audio', audioPath, '--model', config.whisperModel, '--native', 'auto'],
+        { timeout: 3_600_000 }, // 60 min hard cap; covers two passes
       );
       let out = '';
       let err = '';
